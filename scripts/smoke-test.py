@@ -13,6 +13,7 @@ import json
 import os
 import platform
 import re
+import struct
 import subprocess
 import sys
 import tarfile
@@ -22,6 +23,10 @@ from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parent.parent
 VERSION_RE = re.compile(r"^\d+\.\d+(?:\.\d+)?$")
+MACHO_CPU_TYPES = {
+    "x86_64": 0x01000007,
+    "arm64": 0x0100000C,
+}
 
 
 def log(message: str) -> None:
@@ -61,6 +66,41 @@ def host_platform_id() -> str:
     if not arch:
         raise fail(f"unsupported host architecture: {machine}")
     return f"{os_name}-{arch}"
+
+
+def macho_cpu_types(binary_path: Path) -> set[int]:
+    with binary_path.open("rb") as handle:
+        magic = handle.read(4)
+        if magic in (b"\xcf\xfa\xed\xfe", b"\xfe\xed\xfa\xcf"):
+            handle.seek(4)
+            endian = "<" if magic == b"\xcf\xfa\xed\xfe" else ">"
+            return {struct.unpack(endian + "I", handle.read(4))[0]}
+        if magic == b"\xca\xfe\xba\xbe":
+            handle.seek(4)
+            nfat = struct.unpack(">I", handle.read(4))[0]
+            if not 0 < nfat <= 32:
+                raise fail(f"unsupported Mach-O fat header in {binary_path.name}")
+            cpus = set()
+            for _ in range(nfat):
+                entry = handle.read(20)
+                if len(entry) != 20:
+                    raise fail(f"truncated Mach-O fat header in {binary_path.name}")
+                cpus.add(struct.unpack(">I", entry[:4])[0])
+            return cpus
+    raise fail(f"not a Mach-O binary: {binary_path.name}")
+
+
+def check_macho_architecture(binary_path: Path, expected_arch: str) -> None:
+    expected_cpu = MACHO_CPU_TYPES.get(expected_arch)
+    if expected_cpu is None:
+        raise fail(f"unsupported expected Mach-O architecture: {expected_arch}")
+    cpus = macho_cpu_types(binary_path)
+    if expected_cpu not in cpus:
+        raise fail(
+            f"{binary_path.name} has Mach-O CPU types {sorted(cpus)}, "
+            f"expected {expected_arch} ({expected_cpu:#x})"
+        )
+    log(f"{binary_path.name} is a Mach-O {expected_arch} binary")
 
 
 def check_sidecar_checksum(archive_path: Path) -> None:
@@ -167,7 +207,15 @@ def main() -> int:
         raise fail(f"unknown platform: {args.platform_id}")
 
     host_id = host_platform_id()
-    if host_id != args.platform_id:
+    if host_id == args.platform_id:
+        native = True
+    elif platform.get("smoke") == "structural" and host_id.split("-", 1)[0] == platform["os"]:
+        native = False
+        log(
+            f"structural smoke for {args.platform_id} on {host_id}: "
+            "native execution is skipped"
+        )
+    else:
         raise fail(
             f"package platform {args.platform_id} does not match host {host_id}; "
             "run smoke tests on a native runner"
@@ -218,6 +266,16 @@ def main() -> int:
         version_file = (package_dir / "VERSION").read_text(encoding="utf-8").strip()
         if version_file.splitlines()[0] != f"go{version}":
             raise fail(f"unexpected VERSION content: {version_file!r}")
+
+        if not native:
+            if platform["os"] != "macos":
+                raise fail("structural smoke is only implemented for macOS packages")
+            if not os.access(go_bin, os.X_OK) or not os.access(gofmt_bin, os.X_OK):
+                raise fail("go/gofmt are not executable after extraction")
+            check_macho_architecture(go_bin, platform["arch"])
+            check_macho_architecture(gofmt_bin, platform["arch"])
+            log("structural smoke test passed")
+            return 0
 
         home = root / "home"
         gocache = root / "gocache"

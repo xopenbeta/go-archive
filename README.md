@@ -39,10 +39,17 @@ Go 官方当前支持的分支较少；这里会同时保留较旧分支，便�
 | `linux-x86_64` | `linux/amd64` | `ubuntu-22.04` | 原生打包与测试 |
 | `linux-arm64` | `linux/arm64` | `ubuntu-22.04-arm` | 原生打包与测试 |
 | `macos-x86_64` | `darwin/amd64` | `macos-15-intel` | 原生打包与测试 |
-| `macos-arm64` | `darwin/arm64` | `macos-15` | 原生打包与测试 |
+| `macos-arm64` | `darwin/arm64` | `macos-15-intel` | 交叉打包与结构校验 |
 | `windows-x86_64` | `windows/amd64` | `windows-2022` | 原生打包与测试 |
 
 平台由 [`scripts/platforms.json`](scripts/platforms.json) 定义。
+
+> GitHub 的 macOS arm64 托管 runner 存在容量限制，排队约 15 分钟后会被取消
+> （见 [GitHub 社区讨论](https://github.com/orgs/community/discussions/214411)）。
+> 因为 Go 工具链本身已经是官方预编译产物，本仓库在 `macos-15-intel` 上重打包
+> `darwin/arm64` 包，CI 中校验目录结构、关键文件、校验和以及 `go` / `gofmt`
+> 的 Mach-O arm64 架构，但不在 CI 中执行该工具链。在 Apple Silicon 机器上本地
+> 运行 smoke test 时仍会执行完整的原生测试。
 
 ## 产物命名
 
@@ -158,7 +165,8 @@ python3 scripts/smoke-test.py --archive dist/go-1.27.5-linux-x86_64.tar.gz \
 2. 从 `dl.google.com` 下载对应的 Go 官方发行包。
 3. 按 `versions.json` 中记录的 SHA256 校验下载文件。
 4. 解包官方发行包，把顶层 `go/` 改成 `go-{version}-{os}-{arch}/`，补充说明文件后重新打包。
-5. 对产物解压到临时目录后执行冒烟测试：校验版本、GOROOT、离线 `go build`、`gofmt`。
+5. 对产物解压到临时目录后执行冒烟测试：校验版本、GOROOT、离线 `go build`、`gofmt`；
+   `macos-arm64` 在 Intel 宿主上执行结构校验（Mach-O 架构、关键文件、可执行权限）。
 6. 上传 artifact；tag 触发时汇总并校验全部校验和，发布 GitHub Release。
 
 ## 目录结构
@@ -184,6 +192,8 @@ Makefile
   每个包的 `VERSION.txt` 记录了上游 URL 和 SHA256。
 - 目前只提供 SHA256 校验，不做额外代码签名或公证。
 - `versions.json` 使用上游公布的 SHA256 作为完整性基准。
+- `macos-arm64` 的 CI 包在 Intel runner 上打包并做结构校验，不在 CI 中执行；这是为了
+  规避 GitHub 托管 macOS arm64 runner 的容量限制。工具链本身是官方原样产物。
 
 ## 许可证
 

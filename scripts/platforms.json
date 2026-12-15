@@ -29,8 +29,9 @@
       "arch": "arm64",
       "goos": "darwin",
       "goarch": "arm64",
-      "runner": "macos-15",
-      "format": "tar.gz"
+      "runner": "macos-15-intel",
+      "format": "tar.gz",
+      "smoke": "structural"
     },
     {
       "os": "windows",
