@@ -143,7 +143,7 @@ def main() -> int:
         return 0
 
     if changed:
-        versions_path.write_text(rendered, encoding="utf-8")
+        versions_path.write_bytes(rendered.encode("utf-8"))
         print(f"updated {versions_path}")
     else:
         print("versions.json is up to date")

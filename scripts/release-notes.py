@@ -105,7 +105,7 @@ def main() -> int:
 
     rendered = "\n".join(lines)
     if args.output:
-        Path(args.output).write_text(rendered, encoding="utf-8")
+        Path(args.output).write_bytes(rendered.encode("utf-8"))
     else:
         print(rendered, end="")
     return 0

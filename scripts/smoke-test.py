@@ -288,15 +288,15 @@ def main() -> int:
         module_dir = root / "module"
         module_dir.mkdir()
         go_directive = ".".join(version.split(".")[:2])
-        (module_dir / "go.mod").write_text(
-            f"module example.com/goarchive/smoke\n\ngo {go_directive}\n",
-            encoding="utf-8",
+        (module_dir / "go.mod").write_bytes(
+            f"module example.com/goarchive/smoke\n\ngo {go_directive}\n".encode("utf-8")
         )
-        (module_dir / "main.go").write_text(
-            "package main\n\n"
-            'import (\n\t"fmt"\n\t"runtime"\n)\n\n'
-            'func main() { fmt.Println(runtime.Version()) }\n',
-            encoding="utf-8",
+        (module_dir / "main.go").write_bytes(
+            (
+                "package main\n\n"
+                'import (\n\t"fmt"\n\t"runtime"\n)\n\n'
+                'func main() { fmt.Println(runtime.Version()) }\n'
+            ).encode("utf-8")
         )
 
         hello = module_dir / ("hello.exe" if is_windows else "hello")

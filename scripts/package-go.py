@@ -189,20 +189,21 @@ def write_metadata(
     upstream_sha256: str,
 ) -> None:
     archive_label = f"go-{version}-{platform_id}"
-    (package_dir / "VERSION.txt").write_text(
-        "\n".join(
-            [
-                f"Go version: go{version}",
-                f"Archive: {archive_label}",
-                f"Platform: {platform['os']}/{platform['arch']} "
-                f"(GOOS={platform['goos']}, GOARCH={platform['goarch']})",
-                f"Upstream: {upstream_url}",
-                f"Upstream SHA256: {upstream_sha256}",
-                "Packaged by: https://github.com/xopenbeta/go-archive",
-                "",
-            ]
-        ),
-        encoding="utf-8",
+    (package_dir / "VERSION.txt").write_bytes(
+        (
+            "\n".join(
+                [
+                    f"Go version: go{version}",
+                    f"Archive: {archive_label}",
+                    f"Platform: {platform['os']}/{platform['arch']} "
+                    f"(GOOS={platform['goos']}, GOARCH={platform['goarch']})",
+                    f"Upstream: {upstream_url}",
+                    f"Upstream SHA256: {upstream_sha256}",
+                    "Packaged by: https://github.com/xopenbeta/go-archive",
+                    "",
+                ]
+            )
+        ).encode("utf-8")
     )
 
     title = f"Go {version} for {platform['os']}/{platform['arch']}"
@@ -247,7 +248,7 @@ def write_metadata(
             "",
         ]
     )
-    (package_dir / "README.txt").write_text("\n".join(lines), encoding="utf-8")
+    (package_dir / "README.txt").write_bytes("\n".join(lines).encode("utf-8"))
 
 
 def create_tar_gz(source_dir: Path, archive_path: Path, arcname: str) -> None:

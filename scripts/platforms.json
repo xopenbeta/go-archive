@@ -29,7 +29,7 @@
       "arch": "arm64",
       "goos": "darwin",
       "goarch": "arm64",
-      "runner": "macos-14",
+      "runner": "macos-15",
       "format": "tar.gz"
     },
     {

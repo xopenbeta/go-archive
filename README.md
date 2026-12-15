@@ -39,7 +39,7 @@ Go 官方当前支持的分支较少；这里会同时保留较旧分支，便�
 | `linux-x86_64` | `linux/amd64` | `ubuntu-22.04` | 原生打包与测试 |
 | `linux-arm64` | `linux/arm64` | `ubuntu-22.04-arm` | 原生打包与测试 |
 | `macos-x86_64` | `darwin/amd64` | `macos-15-intel` | 原生打包与测试 |
-| `macos-arm64` | `darwin/arm64` | `macos-14` | 原生打包与测试 |
+| `macos-arm64` | `darwin/arm64` | `macos-15` | 原生打包与测试 |
 | `windows-x86_64` | `windows/amd64` | `windows-2022` | 原生打包与测试 |
 
 平台由 [`scripts/platforms.json`](scripts/platforms.json) 定义。
