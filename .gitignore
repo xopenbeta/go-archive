@@ -1,0 +1,23 @@
+# Build output
+.work/
+dist/
+*.tar.gz
+*.zip
+*.sha256
+
+# Python
+__pycache__/
+*.pyc
+
+# Editors
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log

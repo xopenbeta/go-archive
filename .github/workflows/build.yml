@@ -1,0 +1,155 @@
+name: Build Go archives
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      versions:
+        description: 'Go versions to build (branch or exact version, comma-separated; empty = all)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    name: Prepare matrix
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+      expected_count: ${{ steps.matrix.outputs.expected_count }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Build matrix
+        id: matrix
+        env:
+          VERSIONS_FILTER: ${{ github.event.inputs.versions }}
+        run: python scripts/prepare-matrix.py
+
+  build:
+    name: Go ${{ matrix.version }} (${{ matrix.platform }})
+    needs: prepare
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Package Go
+        run: |
+          python scripts/package-go.py \
+            --version "${{ matrix.version }}" \
+            --platform "${{ matrix.platform }}" \
+            --sha256 "${{ matrix.sha256 }}" \
+            --output-dir dist
+
+      - name: Smoke test
+        run: |
+          python scripts/smoke-test.py \
+            --archive "dist/${{ matrix.archive_name }}" \
+            --platform-id "${{ matrix.platform }}" \
+            --version "${{ matrix.version }}"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.package_name }}
+          path: |
+            dist/${{ matrix.archive_name }}
+            dist/${{ matrix.archive_name }}.sha256
+          retention-days: 7
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs:
+      - prepare
+      - build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: go-*
+          path: dist
+          merge-multiple: true
+
+      - name: Verify checksums and assemble SHA256SUMS
+        env:
+          EXPECTED_COUNT: ${{ needs.prepare.outputs.expected_count }}
+        run: |
+          set -euo pipefail
+          cd dist
+          ls -lh
+          shopt -s nullglob
+          checksums=(*.sha256)
+          if [ "${#checksums[@]}" -eq 0 ]; then
+            echo "error: no .sha256 files found" >&2
+            exit 1
+          fi
+          for checksum in "${checksums[@]}"; do
+            sha256sum -c "$checksum"
+          done
+          actual="$(find . -maxdepth 1 -type f \( -name '*.tar.gz' -o -name '*.zip' \) | wc -l)"
+          if [ "$actual" -ne "$EXPECTED_COUNT" ]; then
+            echo "error: expected $EXPECTED_COUNT archives, found $actual" >&2
+            exit 1
+          fi
+          cat "${checksums[@]}" > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Generate release notes
+        run: python scripts/release-notes.py --tag "${{ github.ref_name }}" --output release-notes.md
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: Go Archive ${{ github.ref_name }}
+          body_path: release-notes.md
+          files: |
+            dist/*.tar.gz
+            dist/*.zip
+            dist/*.sha256
+            dist/SHA256SUMS
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
